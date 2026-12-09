@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var isSelecting = false
     @State private var selectedIDs: Set<UUID> = []
     @State private var isSendingReminders = false
+    @State private var sendingCueIDs: Set<UUID> = []
     @State private var isShowingSettings = false
     @AppStorage("showTimestamps") private var showTimestamps = false
     @AppStorage("background") private var background = CueBackground.system
@@ -52,6 +53,10 @@ struct ContentView: View {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
+            // Switching to another Cue keeps the edit in progress instead of dropping it.
+            if let id = editingID, id != cue.id {
+                commitEditingText(to: id)
+            }
             editingText = cue.text
             editingID = cue.id
         }
@@ -60,16 +65,36 @@ struct ContentView: View {
     }
 
     func saveEdit(_ cue: CueItem) {
-        let text = editingText.trimmingCharacters(in: .whitespacesAndNewlines)
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            if !text.isEmpty {
-                store.update(cue, text: text)
-            }
+            commitEditingText(to: cue.id)
             editingID = nil
         }
         isInputFocused = true
+    }
+
+    // Saves the edited text to the Cue with this ID, if it still exists and the text is not empty.
+    private func commitEditingText(to id: UUID) {
+        let text = editingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let cue = store.cues.first(where: { $0.id == id }), cue.text != text else { return }
+        store.update(cue, text: text)
+    }
+
+    // Leaving the edit field (tapping elsewhere, scrolling the keyboard away) ends editing and keeps the text.
+    func editFocusChanged(_ focused: Bool, cue: CueItem) {
+        guard !focused, editingID == cue.id else { return }
+        // Checked again on the next turn: focus can drop for a moment while the edit field
+        // moves to another Cue, and that must not end the new edit.
+        DispatchQueue.main.async {
+            guard !isEditFocused, editingID == cue.id else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                commitEditingText(to: cue.id)
+                editingID = nil
+            }
+        }
     }
 
     func completeCue(_ cue: CueItem) {
@@ -82,7 +107,11 @@ struct ContentView: View {
     }
 
     func addReminder(for cue: CueItem) {
+        // One request per Cue at a time, so a quick second swipe does not add a duplicate reminder.
+        guard !sendingCueIDs.contains(cue.id), !isSendingReminders else { return }
+        sendingCueIDs.insert(cue.id)
         reminderService.save(cue.text) { saved in
+            sendingCueIDs.remove(cue.id)
             if saved {
                 deleteCue(cue)
             }
@@ -163,7 +192,7 @@ struct ContentView: View {
     }
 
     func sendSelectedToReminders() {
-        if isSendingReminders {
+        if isSendingReminders || !sendingCueIDs.isEmpty {
             return
         }
         isSendingReminders = true
@@ -231,6 +260,9 @@ struct ContentView: View {
                                 }
                                 .onAppear {
                                     isEditFocused = true
+                                }
+                                .onChange(of: isEditFocused) { _, focused in
+                                    editFocusChanged(focused, cue: cue)
                                 }
                         } else {
                             HStack {

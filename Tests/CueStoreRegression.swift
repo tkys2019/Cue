@@ -85,6 +85,21 @@ struct CueStoreRegression {
         store.load()
         precondition(store.cues.count == 2 && store.cues[0].id == secondID)
         #endif
+        // Unreadable saved data is kept aside before the next save overwrites it.
+        let unreadable = Data("unreadable".utf8)
+        defaults.set(unreadable, forKey: "cues")
+        precondition(defaults.data(forKey: "cues.unreadable") == nil)
+        store.add("after unreadable")
+        precondition(defaults.data(forKey: "cues.unreadable") == unreadable)
+        let afterUnreadable = try JSONDecoder().decode([CueItem].self, from: defaults.data(forKey: "cues")!)
+        precondition(afterUnreadable.last?.text == "after unreadable")
+        // A later unreadable value does not replace the first backup; readable data is never copied.
+        defaults.set(Data("unreadable again".utf8), forKey: "cues")
+        store.add("again")
+        precondition(defaults.data(forKey: "cues.unreadable") == unreadable)
+        defaults.removeObject(forKey: "cues.unreadable")
+        store.add("readable")
+        precondition(defaults.data(forKey: "cues.unreadable") == nil)
         print("CueStore regression checks passed")
     }
 }

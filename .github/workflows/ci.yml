@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: Regression checks
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Key bindings
+        run: |
+          mkdir -p build/tests
+          swiftc Tests/KeyBindingsRegression.swift Cue/KeyBindings.swift -o build/tests/KeyBindingsRegression
+          build/tests/KeyBindingsRegression
+
+      - name: CueStore (macOS)
+        run: |
+          swiftc Tests/CueStoreRegression.swift Shared/CueItem.swift Cue/CueStore.swift -o build/tests/CueStoreMac
+          build/tests/CueStoreMac
+
+      - name: CueStore (iOS store logic)
+        run: |
+          swiftc -D IOS_STORE Tests/CueStoreRegression.swift Shared/CueItem.swift CueiOS/CueStore.swift -o build/tests/CueStoreiOS
+          build/tests/CueStoreiOS
+
+      - name: Watch sync
+        run: |
+          swiftc Tests/WatchSyncRegression.swift Shared/CueItem.swift Shared/WatchSync.swift -o build/tests/WatchSync
+          build/tests/WatchSync
+
+  build:
+    name: Build ${{ matrix.scheme }}
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: Cue
+            destination: generic/platform=macOS
+          - scheme: CueiOS
+            destination: generic/platform=iOS Simulator
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Build
+        run: |
+          xcodebuild build \
+            -project Cue.xcodeproj \
+            -scheme "${{ matrix.scheme }}" \
+            -destination "${{ matrix.destination }}" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO
