@@ -60,7 +60,8 @@ final class CueStore: ObservableObject {
 
     private func save(_ saved: [CueItem]) {
         if let data = try? JSONEncoder().encode(saved) {
-            defaults.set(data, forKey: "cues")
+            CueStorage.preserveUnreadable(in: defaults)
+            defaults.set(data, forKey: CueStorage.key)
         }
         reloadWidget()
         cues = saved

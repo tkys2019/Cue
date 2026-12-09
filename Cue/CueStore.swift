@@ -29,7 +29,8 @@ final class CueStore: ObservableObject {
 
     private func save() {
         if let data = try? JSONEncoder().encode(cues) {
-            defaults.set(data, forKey: "cues")
+            CueStorage.preserveUnreadable(in: defaults)
+            defaults.set(data, forKey: CueStorage.key)
         }
     }
 }

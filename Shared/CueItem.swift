@@ -15,6 +15,21 @@ struct CueItem: Identifiable, Codable {
     }
 }
 
+// Saved Cues that could not be decoded are copied aside before they are overwritten,
+// so a failed read (corruption, or data from a newer version) never erases them.
+enum CueStorage {
+    static let key = "cues"
+    static let unreadableKey = "cues.unreadable"
+
+    // Call before writing `key`. Keeps the first unreadable copy; later ones do not replace it.
+    static func preserveUnreadable(in defaults: UserDefaults) {
+        guard let data = defaults.data(forKey: key),
+              (try? JSONDecoder().decode([CueItem].self, from: data)) == nil,
+              defaults.data(forKey: unreadableKey) == nil else { return }
+        defaults.set(data, forKey: unreadableKey)
+    }
+}
+
 extension CueItem {
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
