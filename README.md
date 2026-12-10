@@ -1,5 +1,10 @@
 # Cue
 
+> [!NOTE]
+> [Memoro](https://apps.apple.com/us/app/memoro-simple-notes/id6839201176), created by kua, is a more complete realization of the idea I originally wanted to pursue with Cue. If you came here looking for a practical app to capture fleeting thoughts, I recommend using Memoro instead.
+>
+> Memoro is an independent project, not an official successor to Cue.
+
 Queue it now. Cue it later.
 
 <img src="docs/screenshot.png" alt="The Cue panel with an input field and a list of short notes" width="472">
